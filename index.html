@@ -360,8 +360,14 @@ function resolve(spec){
 }
 var KEYS=['indoors','sow','transplant','h1','h2'];
 
+/* days to maturity count from the day the plant goes outside, never from the indoor start */
+function harvestStart(p){
+  if(!p.dtm) return resolve(p.h1);
+  var o=resolve(p.transplant); if(o==null) o=resolve(p.sow);
+  return o==null?null:o+p.dtm;
+}
 function geom(p,f0,f1){
-  var I=resolve(p.indoors),Sw=resolve(p.sow),T=resolve(p.transplant),H1=resolve(p.h1),H2=resolve(p.h2);
+  var I=resolve(p.indoors),Sw=resolve(p.sow),T=resolve(p.transplant),H1=harvestStart(p),H2=resolve(p.h2);
   var out=T!=null?T:Sw, tender=!!p.tender;
   var hs=H1!=null?H1:(H2!=null?H2-14:null);
   var segs=[], cut=false;
@@ -519,9 +525,14 @@ function applyData(j){
         var rest=parts.filter(function(t){return !/^(as soon as (the )?soil is )?workable$/i.test(t)});
         p.workable=rest.length<parts.length; raw=rest.join('; ');
       }
+      if(f[0]==='h1'){
+        var dm=String(raw==null?'':raw).trim().match(/^(\d{1,3})(\s*days?(\s+to\s+maturity)?)?$/i);
+        if(dm){p.dtm=+dm[1]; p.h1=null; return;}
+      }
       var q=parseSpec(raw); p[f[0]]=q.spec;
       if(q.bad) bad.push(r.name+': couldn\u2019t read \u201c'+r[f[0]]+'\u201d in '+f[1]);
     });
+    p.sow=p.transplant||p.sow; p.transplant=null;
     return p;
   });
   var st=j.settings||{}, s2={last:state.settings.last,first:state.settings.first};
@@ -539,7 +550,7 @@ var store={
     var i=state.plants.findIndex(function(p){return p.id===rec.id});
     if(i>=0) state.plants[i]=rec; else state.plants.push(rec);
     enqueue({action:'setPlant',id:rec.id,name:rec.name,category:rec.cat||'',tender:rec.tender?'Yes':'No',
-      indoors:fmtSpec(rec.indoors),sow:[rec.workable?WORKABLE:'',fmtSpec(rec.sow)].filter(Boolean).join('; '),transplant:fmtSpec(rec.transplant),h1:fmtSpec(rec.h1),h2:fmtSpec(rec.h2),
+      indoors:fmtSpec(rec.indoors),h1:rec.dtm?rec.dtm+' days to maturity':fmtSpec(rec.h1),sow:[rec.workable?WORKABLE:'',fmtSpec(rec.sow)].filter(Boolean).join('; '),transplant:fmtSpec(rec.transplant),h2:fmtSpec(rec.h2),
       water:WATER_L[rec.water]||'',sun:SUN_L[rec.sun]||'',notes:rec.notes||''});
     return rec.id;
   },
@@ -616,7 +627,7 @@ function renderNext(){
   if(state.ready){
     state.plants.forEach(function(p){
       ['indoors','sow','transplant'].forEach(function(k){
-        var d=resolve(p[k]); if(d!=null) ev.push({d:md2day(day2md(d)),k:k,n:p.name||'plant'});
+        var d=resolve(p[k]); if(d!=null) ev.push({d:md2day(day2md(d)),k:k,ind:!!p.indoors,n:p.name||'plant'});
       });
     });
   }
@@ -626,7 +637,7 @@ function renderNext(){
   ev.forEach(function(e){e.away=e.d>=t?e.d-t:e.d+365-t});
   ev.sort(function(a,b){return a.away-b.away||String(a.n).localeCompare(String(b.n))});
   var first=ev[0], more=ev.filter(function(e){return e.away===first.away}).length-1;
-  var verb=first.k==='indoors'?'start '+first.n+' indoors':first.k==='sow'?'sow '+first.n:'transplant '+first.n;
+  var verb=first.k==='indoors'?'start '+first.n+' indoors':first.k==='sow'&&!first.ind?'sow '+first.n:'transplant '+first.n;
   var when=first.away===0?'today':fmt(first.d)+' ('+(first.away===1?'tomorrow':'in '+first.away+' days')+')';
   el.innerHTML='<b>Up next</b>'+esc(verb+' '+when+(more>0?' (+'+more+' more that day)':''));
   el.hidden=false;
@@ -694,8 +705,7 @@ function renderChart(){
     var cut=g.cut?'<span class="cut" style="left:'+f(pc(f1))+'%">'+SNOW+'</span>':'';
     var parts=[];
     if(g.I!=null)parts.push('Start indoors '+fmt(g.I));
-    if(g.S!=null)parts.push('Sow outside '+fmt(g.S));
-    if(g.T!=null)parts.push('Transplant '+fmt(g.T));
+    if(g.out!=null)parts.push((g.I!=null?'Transplant ':'Sow outside ')+fmt(g.out));
     if(g.H1!=null&&g.H2!=null)parts.push('Harvest '+fmt(g.H1)+' to '+fmt(g.H2));
     else if(g.H1!=null)parts.push('Harvest from '+fmt(g.H1));
     else if(g.H2!=null)parts.push('Harvest until '+fmt(g.H2));
@@ -774,11 +784,18 @@ function readCat(root,pre){
 /* plant form */
 var TM=[
   {k:'indoors',l:'Start seeds indoors',d:{w:-6,ref:'last'}},
-  {k:'sow',l:'Sow outside',d:{w:0,ref:'last'}},
-  {k:'transplant',l:'Transplant outside',d:{w:1,ref:'last'}},
-  {k:'h1',l:'Harvest begins',d:{w:10,ref:'last'}},
+  {k:'sow',l:'Plant outside',d:{w:0,ref:'last'}},
   {k:'h2',l:'Harvest ends',d:{w:-2,ref:'first'},hint:'Left off: tender plants run to first frost, others get two weeks.'}
 ];
+function dtmHtml(d){
+  return '<fieldset class="tm" style="border:1px solid var(--hair)">'+
+    '<div class="tm-h"><label class="tm-l" for="pf-dtm">Days to maturity</label><output class="tm-o" id="o-dtm"></output></div>'+
+    '<input id="pf-dtm" type="text" inputmode="numeric" maxlength="3" autocomplete="off" style="width:96px" value="'+esc(d.dtm||'')+'">'+
+    '<p class="tmh">Counted from the day it goes outside. Indoor time isn\u2019t included.</p>'+
+    (!d.dtm&&d.h1?'<p class="tmh">Using your earlier harvest date ('+esc(fmt(resolve(d.h1)))+') until you enter days.</p>':'')+
+  '</fieldset>';
+}
+function readDtm(root){var v=$('#pf-dtm',root).value.trim(); return /^\d{1,3}$/.test(v)?+v:0}
 function timingHtml(it,spec,workable){
   var k=it.k, m=spec&&(spec.m==='w'||spec.m==='d')?spec.m:'o';
   var w=spec&&spec.m==='w'?spec:{w:it.d.w,ref:it.d.ref};
@@ -815,7 +832,9 @@ function warnings(d){
   var out=[],f0=md2day(state.settings.last);
   var o=resolve(d.transplant); if(o==null) o=resolve(d.sow);
   if(d.tender&&o!=null&&o<f0) out.push('Planted out '+fmt(o)+', before the last frost ('+fmt(f0)+'). Tender plants may not survive.');
-  var a=resolve(d.h1),b=resolve(d.h2); if(a!=null&&b!=null&&b<a) out.push('Harvest ends before it begins.');
+  var a=harvestStart(d),b=resolve(d.h2);
+  if(d.dtm&&a==null) out.push('Add a plant-outside date to calculate the harvest.');
+  if(d.tender&&a!=null&&a>=md2day(state.settings.first)) out.push('Harvest would start '+fmt(a)+', after the first frost.'); if(a!=null&&b!=null&&b<a) out.push('Harvest ends before it begins.');
   var i=resolve(d.indoors); if(i!=null&&o!=null&&i>o) out.push('Seeds start indoors after the plant goes outside.');
   return out;
 }
@@ -855,12 +874,13 @@ function careHtml(d){
 function openPlant(id){
   var ex=id?state.plants.find(function(p){return p.id===id}):null;
   var d=ex?JSON.parse(JSON.stringify(ex)):{name:'',cat:state.cats.length?state.cats[0].id:'',tender:false};
+  if(d.transplant){d.sow=d.transplant; d.transplant=null;}
   var sel=state.cats.some(function(c){return c.id===d.cat})?d.cat:'';
   var body='<div class="fld"><label for="pf-name">Plant</label><input id="pf-name" type="text" maxlength="60" autocomplete="off" placeholder="e.g. Sungold tomato" value="'+esc(d.name)+'"></div>'+
     careHtml(d)+
     '<div class="fld"><span class="lab" id="pf-cl">Category</span><div class="chips" id="pf-cats" role="radiogroup" aria-labelledby="pf-cl"></div><div id="pf-catform" hidden></div></div>'+
     '<label class="tog"><input id="pf-tender" type="checkbox"'+(d.tender?' checked':'')+'><span><b>Frost tender</b><small>Growth and harvest stop at the first frost</small></span></label>'+
-    '<div class="tms">'+TM.map(function(it){return timingHtml(it,d[it.k],d.workable)}).join('')+'</div>'+
+    '<div class="tms">'+TM.map(function(it){return (it.k==='h2'?dtmHtml(d):'')+timingHtml(it,d[it.k],d.workable)}).join('')+'</div>'+
     '<p class="hint">Dates repeat every year, so the year in the date picker is ignored.</p>'+
     '<div class="warn" id="pf-warn" role="status"></div><p class="err" id="pf-err" role="alert"></p>';
   var foot=(ex?'<button type="button" class="btn danger" id="pf-del">Delete</button>':'')+'<span class="sp"></span><button type="button" class="btn" id="pf-cancel">Cancel</button><button type="button" class="btn pri" id="pf-save">Save</button>';
@@ -877,6 +897,7 @@ function openPlant(id){
   function draft(){
     var o={tender:$('#pf-tender',sh).checked};
     TM.forEach(function(it){o[it.k]=readSpec(it.k,sh)});
+    o.dtm=readDtm(sh); o.h1=o.dtm||!ex?null:ex.h1;
     return o;
   }
   function sync(){
@@ -886,6 +907,8 @@ function openPlant(id){
       var sp=readSpec(k,sh),day=resolve(sp);
       $('#o-'+k,sh).textContent=(sp&&sp.m==='w'&&day!=null)?'\u2192 '+fmt(day):'';
     });
+    var cur=draft(), hs=harvestStart(cur);
+    $('#o-dtm',sh).textContent=cur.dtm&&hs!=null?'\u2192 harvest '+fmt(hs):'';
     $('#pf-warn',sh).innerHTML=warnings(draft()).map(function(t){return '<p>'+esc(t)+'</p>'}).join('');
   }
   sh.addEventListener('input',sync); sh.addEventListener('change',sync); sync();
@@ -902,7 +925,11 @@ function openPlant(id){
     rec.water=wv?wv.value:''; rec.sun=sv?sv.value:''; rec.notes=$('#pf-notes',sh).value.trim();
     rec.workable=$('#pf-workable',sh).checked;
     var any=rec.workable;
+    rec.transplant=null;
     TM.forEach(function(it){var s=readSpec(it.k,sh);rec[it.k]=s;if(s)any=true;});
+    var dv=$('#pf-dtm',sh).value.trim();
+    if(dv&&!/^[1-9]\d{0,2}$/.test(dv)){err.textContent='Days to maturity should be a number from 1 to 999.';return;}
+    rec.dtm=readDtm(sh); rec.h1=rec.dtm||!ex?null:(ex.h1||null); if(rec.h1) any=true;
     if(!any){err.textContent='Add at least one date.';return;}
     err.textContent=''; btn.disabled=true;
     try{await store.savePlant(id,rec);closeSheet();}
