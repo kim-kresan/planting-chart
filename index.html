@@ -1,7 +1,9 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Garden planting chart</title>
-<meta name="claude:search" content="A planting calendar for a home vegetable and flower garden. Each plant is a Gantt-style bar showing when to start seeds indoors, sow or transplant outside, and harvest, measured against the spring and fall frost dates. It shows the growing season length, marks today on each timeline, and flags plants to sow as soon as soil is workable. Add plants from a phone, color-code them by category with icons, sort by date, name or category, and print the chart. Also called a seed-starting schedule or garden planner.">
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout concept: a survey sheet. Months run across as a graticule, the frost seasons are tinted like water on a map, and each plant is a row of bars laid against that grid. */
@@ -11,6 +13,7 @@
   --frost:#dce9f3; --frostline:#7fa6c6; --frost-ink:#3d6a8f;
   --c1:#5f8f4e; --c2:#2f7f7a; --c3:#c4962a; --c4:#b4543a; --c5:#8a4a7d;
   --c6:#4a6fa5; --c7:#8c9a2e; --c8:#c4607a; --c9:#8a6a46; --c10:#5d6670;
+  --green:#3d9b6a; --gold:#c4962a; --pink:#d4577f; --mute:#7d8a82; color-scheme:light;
   --f-body:'Barlow',system-ui,-apple-system,'Segoe UI',sans-serif;
   --f-disp:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
   --f-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
@@ -22,6 +25,7 @@
     --frost:#1a2b39; --frostline:#4d7ca1; --frost-ink:#8fb8d9;
     --c1:#86bb73; --c2:#52b2aa; --c3:#e0b84e; --c4:#e0836a; --c5:#c27fb3;
     --c6:#7ea3dc; --c7:#b9c84f; --c8:#e68aa3; --c9:#bd9b72; --c10:#9aa5b0;
+    --green:#8fd3b0; --gold:#e7c46a; --pink:#f29bb8; --mute:#93ab9f;
     color-scheme:dark;
   }
 }
@@ -31,11 +35,13 @@
   --frost:#1a2b39; --frostline:#4d7ca1; --frost-ink:#8fb8d9;
   --c1:#86bb73; --c2:#52b2aa; --c3:#e0b84e; --c4:#e0836a; --c5:#c27fb3;
   --c6:#7ea3dc; --c7:#b9c84f; --c8:#e68aa3; --c9:#bd9b72; --c10:#9aa5b0;
+    --green:#8fd3b0; --gold:#e7c46a; --pink:#f29bb8; --mute:#93ab9f;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{
-  background:var(--bg); color:var(--ink); font-family:var(--f-body); font-size:15px; line-height:1.4;
+  margin:0; background:var(--bg); color:var(--ink); font-family:var(--f-body); font-size:15px; line-height:1.4;
   padding-block:18px 96px;
   padding-left:max(16px,env(safe-area-inset-left,0px));
   padding-right:max(16px,env(safe-area-inset-right,0px));
@@ -47,6 +53,22 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .wrap{max-width:1120px;margin:0 auto}
+
+/* sync indicator */
+.sync{display:inline-flex;align-items:center;gap:7px;background:none;border:0;padding:4px 2px;min-height:32px;font:inherit;font-size:.75rem;color:var(--mute);cursor:default}
+.sync[data-state="offline"],.sync[data-state="local"]{cursor:pointer}
+.sync.bad{color:var(--pink)}
+.sync-dot{width:7px;height:7px;border-radius:50%;background:var(--mute);transition:background .3s}
+.sync-dot.saved{background:var(--green)}
+.sync-dot.saving{background:var(--gold)}
+.sync-dot.error{background:var(--pink)}
+.hr{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-left:auto}
+.linkbox{margin-top:16px;padding:14px;border:1px solid var(--hair2);border-radius:8px;background:var(--panel)}
+.linkbox h2{margin:0 0 4px;font:600 20px var(--f-disp);letter-spacing:.02em}
+.linkbox p{margin:0 0 10px;font-size:13px;color:var(--muted);max-width:62ch}
+.linkbox .err{margin:8px 0 0}
+.lb-row{display:flex;gap:8px;flex-wrap:wrap}
+.lb-row input{flex:1 1 260px;min-width:0}
 
 /* header */
 .top{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;justify-content:space-between}
@@ -215,11 +237,12 @@ select{width:auto}
     --frost:#dce9f3; --frostline:#7fa6c6; --frost-ink:#3d6a8f;
     --c1:#5f8f4e; --c2:#2f7f7a; --c3:#c4962a; --c4:#b4543a; --c5:#8a4a7d;
     --c6:#4a6fa5; --c7:#8c9a2e; --c8:#c4607a; --c9:#8a6a46; --c10:#5d6670;
+  --green:#3d9b6a; --gold:#c4962a; --pink:#d4577f; --mute:#7d8a82; color-scheme:light;
     color-scheme:light;
   }
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body{padding:0}
-  body::before,.acts,.ctl .seg,.ctl .lab,.notes,.fab,#overlay,#toast{display:none!important}
+  body::before,.hr,.linkbox,.acts,.ctl .seg,.ctl .lab,.notes,.fab,#overlay,#toast{display:none!important}
   .ctl{margin-top:8px}
   .row{grid-template-columns:200px minmax(0,1fr)!important;gap:14px;padding:4px 0;break-inside:avoid}
   .rng{display:none}
@@ -229,7 +252,8 @@ select{width:auto}
   .grp{break-after:avoid}
 }
 </style>
-
+</head>
+<body>
 <div class="wrap">
   <header class="top">
     <div>
@@ -238,12 +262,25 @@ select{width:auto}
       <p class="sub" id="season" style="margin-top:2px"></p>
       <p class="next" id="next" hidden></p>
     </div>
+    <div class="hr">
+      <button type="button" class="sync" id="sync" title="Sync status"><span class="sync-dot" id="sync-dot"></span><span id="sync-label"></span></button>
     <div class="acts">
       <button type="button" class="btn" id="b-cats">Categories</button>
       <button type="button" class="btn" id="b-set">Frost dates</button>
       <button type="button" class="btn pri add-d" id="b-add">Add plant</button>
     </div>
+    </div>
   </header>
+
+  <section class="linkbox" id="linkbox" hidden>
+    <h2>Connect your sheet</h2>
+    <p>Paste your Apps Script web app link (it ends in /exec). It is kept on this device only. Until you connect, changes stay in this browser.</p>
+    <div class="lb-row">
+      <input id="link-in" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec" aria-label="Apps Script web app link">
+      <button type="button" class="btn pri" id="link-go">Connect</button>
+    </div>
+    <p class="err" id="link-err" role="alert"></p>
+  </section>
 
   <div class="ctl">
     <span class="lab" id="sort-l">Sort</span>
@@ -304,7 +341,7 @@ var TROWEL=svg('<path d="M14 10c2 2 2 5-1 8l-7 3-3-3 3-7c3-3 6-3 8-1z"/><path d=
 $('#lg-cut').innerHTML=SNOW;
 $('#lg-sow').innerHTML=TROWEL;
 
-var state={plants:[],cats:[],settings:{last:'05-15',first:'09-25'},sort:'date',ready:false,mode:'pending',slow:false,err:false};
+var state={plants:[],cats:[],settings:{last:'05-15',first:'09-25'},sort:'date',ready:true,bad:[]};
 try{var sv=localStorage.getItem('gp-sort'); if(sv==='date'||sv==='name'||sv==='cat'){state.sort=sv; var r0=$('input[name="sort"][value="'+sv+'"]'); if(r0) r0.checked=true;}}catch(e){}
 
 /* ---------- dates ---------- */
@@ -349,46 +386,223 @@ function geom(p,f0,f1){
   return {segs:segs,out:out,cut:cut,key:all.length?Math.min.apply(null,all):1e9,I:I,S:Sw,T:T,H1:H1,H2:H2};
 }
 
-/* ---------- store ---------- */
-function persistLocal(){try{localStorage.setItem('garden-v1',JSON.stringify({plants:state.plants,cats:state.cats,settings:state.settings}))}catch(e){}}
-function lid(){return 'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+/* ---------- storage and sync ---------- */
+var WATER_L={dry:'Dry',moderate:'Moderate',moist:'Moist'}, SUN_L={shade:'Shade',part:'Part shade',full:'Full sun'};
+var DEFAULT_CATS=[['Greens','Green','leaf'],['Roots','Gold','root'],['Fruiting veg','Rust','tomato'],['Herbs','Teal','herb'],['Flowers','Plum','flower'],['Alliums','Blue','onion']];
+var API='', queue=[], rev=0, flushing=false, pulling=false;
+try{API=localStorage.getItem('gp_api_url')||''}catch(e){}
+
+function fmtMd(md){var a=md.split('-').map(Number);return MONTHS[a[0]-1]+' '+a[1]}
+function fmtSpec(sp){
+  if(!sp) return '';
+  if(sp.m==='d'&&validMd(sp.d)) return fmtMd(sp.d);
+  if(sp.m==='w'){
+    var n=Math.abs(sp.w);
+    if(!n) return 'At '+sp.ref+' frost';
+    return n+' week'+(n===1?'':'s')+' '+(sp.w<0?'before':'after')+' '+sp.ref+' frost';
+  }
+  return '';
+}
+function parseSpec(t){
+  t=String(t==null?'':t).trim(); if(!t) return {spec:null};
+  var s=t.toLowerCase().replace(/\s+/g,' '), m;
+  m=s.match(/^(?:at |on )?(last|first)(?: spring| fall| autumn)? frost$/);
+  if(m) return {spec:{m:'w',w:0,ref:m[1]}};
+  m=s.match(/^(\d+(?:\.\d+)?)\s*(?:weeks?|wks?|w)\s+(before|after)\s+(?:the\s+)?(last|first)(?: spring| fall| autumn)?\s+frost$/);
+  if(m){var n=parseFloat(m[1]);return {spec:{m:'w',w:m[2]==='before'?-n:n,ref:m[3]}};}
+  var mm=0,dd=0;
+  m=s.match(/^(?:\d{4}-)?(\d{1,2})[-\/](\d{1,2})$/);
+  if(m){mm=+m[1];dd=+m[2];}
+  else{
+    m=s.match(/^([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?$/);
+    if(m){mm=MONTHS.map(function(x){return x.toLowerCase()}).indexOf(m[1].slice(0,3))+1;dd=+m[2];}
+    else{
+      m=s.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?$/);
+      if(m){mm=MONTHS.map(function(x){return x.toLowerCase()}).indexOf(m[2].slice(0,3))+1;dd=+m[1];}
+    }
+  }
+  if(mm>=1&&mm<=12&&dd>=1){
+    var chk=new Date(Date.UTC(YR,mm-1,dd));
+    if(chk.getUTCMonth()===mm-1) return {spec:{m:'d',d:String(mm).padStart(2,'0')+'-'+String(dd).padStart(2,'0')}};
+  }
+  return {spec:null,bad:true};
+}
+function pickKey(v,map){
+  v=String(v||'').trim().toLowerCase(); if(!v) return '';
+  for(var k in map){ if(map[k].toLowerCase()===v||k===v) return k; }
+  if(/part/.test(v)) return 'part'; if(/full/.test(v)) return 'full'; if(/shade/.test(v)) return 'shade';
+  return '';
+}
+
+function saveLocal(){
+  try{
+    localStorage.setItem('gp_state',JSON.stringify({plants:state.plants,cats:state.cats,settings:state.settings,bad:state.bad}));
+    localStorage.setItem('gp_queue',JSON.stringify(queue));
+  }catch(e){}
+}
+try{
+  var cached=JSON.parse(localStorage.getItem('gp_state')||'null');
+  if(cached){
+    state.plants=cached.plants||[]; state.cats=cached.cats||[]; state.bad=cached.bad||[];
+    if(cached.settings&&validMd(cached.settings.last)&&validMd(cached.settings.first)) state.settings=cached.settings;
+  }
+  var cq=JSON.parse(localStorage.getItem('gp_queue')||'null');
+  if(Array.isArray(cq)) queue=cq;
+}catch(e){}
+if(!state.cats.length&&!API){
+  state.cats=DEFAULT_CATS.map(function(r){return {id:r[0],name:r[0],color:r[1],icon:r[2]}});
+}
+
+function setSync(s){
+  var el=$('#sync'), dot=$('#sync-dot'), label=$('#sync-label');
+  el.className='sync'+(s==='offline'?' bad':'');
+  var text={ok:'Synced',saving:'Saving...',offline:'Offline -- tap to retry',local:'Not connected','':''}[s]||'';
+  label.textContent=text;
+  dot.className='sync-dot '+(s==='saving'?'saving':s==='ok'?'saved':s==='offline'?'error':'');
+  el.title=text||'Sync status';
+  el.dataset.state=s;
+}
+
+async function post(op){
+  var body=new URLSearchParams();
+  Object.keys(op).forEach(function(k){body.append(k,op[k]==null?'':String(op[k]))});
+  var r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:body.toString()});
+  var j=await r.json();
+  if(!j||j.ok!==true) throw new Error((j&&j.error)||'Bad reply');
+  return j;
+}
+async function flush(){
+  if(!API){setSync('local');return false}
+  if(flushing) return false;
+  if(!queue.length) return true;
+  flushing=true; setSync('saving');
+  try{
+    while(queue.length){await post(queue[0]); queue.shift(); saveLocal();}
+    setSync('ok'); return true;
+  }catch(e){setSync('offline'); return false;}
+  finally{flushing=false}
+}
+async function refresh(){
+  if(!API){setSync('local');return}
+  if(pulling) return;
+  pulling=true;
+  try{
+    var ok=await flush();
+    if(!ok||queue.length) return;
+    var r0=rev;
+    var r=await fetch(API,{cache:'no-store'});
+    var j=await r.json();
+    if(!j||j.ok!==true) throw new Error('Bad reply');
+    if(rev!==r0||queue.length) return;
+    applyData(j); saveLocal(); setSync('ok'); renderAll();
+  }catch(e){setSync('offline')}
+  finally{pulling=false}
+}
+function enqueue(op){
+  queue.push(op); rev++; saveLocal(); renderAll(); flush();
+}
+
+function applyData(j){
+  var cats=(j.categories||[]).filter(function(r){return r&&r.name}).map(function(r){
+    return {id:r.name,name:r.name,color:r.color,icon:ICONS[r.icon]?r.icon:'leaf'};
+  });
+  var canon={}; cats.forEach(function(c){canon[c.name.toLowerCase()]=c.name});
+  var bad=[];
+  var FIELDS=[['indoors','Start indoors'],['sow','Sow outside'],['transplant','Transplant'],['h1','Harvest begins'],['h2','Harvest ends']];
+  var plants=(j.plants||[]).map(function(r){
+    var p={id:r.id,name:r.name,cat:canon[String(r.category||'').trim().toLowerCase()]||'',tender:/^y/i.test(r.tender||''),
+      water:pickKey(r.water,WATER_L),sun:pickKey(r.sun,SUN_L),notes:r.notes||''};
+    FIELDS.forEach(function(f){
+      var raw=r[f[0]];
+      if(f[0]==='sow'){
+        var parts=String(raw==null?'':raw).split(';').map(function(t){return t.trim()});
+        var rest=parts.filter(function(t){return !/^(as soon as (the )?soil is )?workable$/i.test(t)});
+        p.workable=rest.length<parts.length; raw=rest.join('; ');
+      }
+      var q=parseSpec(raw); p[f[0]]=q.spec;
+      if(q.bad) bad.push(r.name+': couldn\u2019t read \u201c'+r[f[0]]+'\u201d in '+f[1]);
+    });
+    return p;
+  });
+  var st=j.settings||{}, s2={last:state.settings.last,first:state.settings.first};
+  var a=parseSpec(st['Last frost']).spec, b=parseSpec(st['First frost']).spec;
+  if(a&&a.m==='d') s2.last=a.d;
+  if(b&&b.m==='d') s2.first=b.d;
+  state.cats=cats; state.plants=plants; state.bad=bad; state.settings=s2;
+}
+
+var WORKABLE='As soon as soil is workable';
+function newId(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
 var store={
-  db:null,
-  col:function(n){return this.db.collection(n)},
   savePlant:async function(id,data){
-    if(this.db){var ref=id?this.col('plants').doc(id):this.col('plants').doc(); await ref.set(data); return ref.id;}
-    id=id||lid(); var rec=Object.assign({},data,{id:id}); var i=state.plants.findIndex(function(p){return p.id===id});
+    var rec=Object.assign({},data,{id:id||newId()});
+    var i=state.plants.findIndex(function(p){return p.id===rec.id});
     if(i>=0) state.plants[i]=rec; else state.plants.push(rec);
-    persistLocal(); renderAll(); return id;
+    enqueue({action:'setPlant',id:rec.id,name:rec.name,category:rec.cat||'',tender:rec.tender?'Yes':'No',
+      indoors:fmtSpec(rec.indoors),sow:[rec.workable?WORKABLE:'',fmtSpec(rec.sow)].filter(Boolean).join('; '),transplant:fmtSpec(rec.transplant),h1:fmtSpec(rec.h1),h2:fmtSpec(rec.h2),
+      water:WATER_L[rec.water]||'',sun:SUN_L[rec.sun]||'',notes:rec.notes||''});
+    return rec.id;
   },
   removePlant:async function(id){
-    if(this.db){await this.col('plants').doc(id).delete(); return;}
-    state.plants=state.plants.filter(function(p){return p.id!==id}); persistLocal(); renderAll();
+    state.plants=state.plants.filter(function(p){return p.id!==id});
+    enqueue({action:'deletePlant',id:id});
   },
   saveCat:async function(id,data){
-    if(this.db){var ref=id?this.col('cats').doc(id):this.col('cats').doc(); await ref.set(data); return ref.id;}
-    id=id||lid(); var rec=Object.assign({},data,{id:id}); var i=state.cats.findIndex(function(c){return c.id===id});
-    if(i>=0) state.cats[i]=rec; else state.cats.push(rec);
-    persistLocal(); renderAll(); return id;
+    var name=String(data.name||'').trim();
+    var dup=state.cats.find(function(c){return c.id!==id&&c.name.toLowerCase()===name.toLowerCase()});
+    if(dup) throw new Error('dup');
+    var i=id?state.cats.findIndex(function(c){return c.id===id}):-1;
+    var rec={id:name,name:name,color:data.color,icon:data.icon};
+    var renamed=i>=0&&id!==name;
+    if(i>=0){
+      state.cats[i]=rec;
+      if(renamed) state.plants.forEach(function(p){if(p.cat===id) p.cat=name});
+    }else state.cats.push(rec);
+    enqueue({action:'setCategory',name:name,color:COLOR_NAMES[colorKeyOf(data.color)]||'Slate',icon:data.icon,prev:renamed?id:''});
+    return name;
   },
   removeCat:async function(id){
-    var mine=state.plants.filter(function(p){return p.cat===id});
-    if(this.db){
-      for(var i=0;i<mine.length;i++){await this.col('plants').doc(mine[i].id).update({cat:''});}
-      await this.col('cats').doc(id).delete(); return;
-    }
-    mine.forEach(function(p){p.cat=''});
-    state.cats=state.cats.filter(function(c){return c.id!==id}); persistLocal(); renderAll();
+    state.plants.forEach(function(p){if(p.cat===id) p.cat=''});
+    state.cats=state.cats.filter(function(c){return c.id!==id});
+    enqueue({action:'deleteCategory',name:id});
   },
-  saveSettings:async function(s){
-    if(this.db){await this.db.doc('settings/main').set(s); return;}
-    state.settings=s; persistLocal(); renderAll();
+  saveSettings:async function(st){
+    state.settings=st;
+    enqueue({action:'setSetting',key:'Last frost',value:fmtMd(st.last)});
+    enqueue({action:'setSetting',key:'First frost',value:fmtMd(st.first)});
   }
 };
 
+/* ---------- sheet link ---------- */
+function validLink(u){return /^https:\/\/script\.google\.com\/\S+\/exec$/.test(u)}
+function saveLink(u){
+  try{localStorage.setItem('gp_api_url',u)}catch(e){}
+  API=u; setSync(''); renderNotes(); refresh();
+}
+function openLink(){
+  var sh=openSheet('Change sheet link',
+    '<div class="fld"><label for="lk-in">Apps Script web app link</label><input id="lk-in" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec"></div>'+
+    '<p class="hint" style="margin-top:0">The link is stored on this device only. Anyone who has it can read and change the sheet, so keep it out of screenshots and shared chats.</p><p class="err" id="lk-err" role="alert"></p>',
+    '<span class="sp"></span><button type="button" class="btn" id="lk-cancel">Cancel</button><button type="button" class="btn pri" id="lk-save">Save link</button>');
+  $('#lk-in',sh).focus();
+  $('#lk-cancel',sh).addEventListener('click',function(){closeSheet()});
+  $('#lk-save',sh).addEventListener('click',function(){
+    var u=$('#lk-in',sh).value.trim();
+    if(!validLink(u)){$('#lk-err',sh).textContent='That does not look like an Apps Script link. It should start with https://script.google.com/ and end with /exec.';return;}
+    saveLink(u); closeSheet();
+  });
+}
+
 /* ---------- chart ---------- */
-function catOf(p){return state.cats.find(function(c){return c.id===p.cat})||null}
-function colorKey(c){return c&&COLORS.indexOf(c.color)>=0?c.color:null}
+function catOf(p){var k=String(p.cat||'').toLowerCase();return k?(state.cats.find(function(c){return c.id.toLowerCase()===k})||null):null}
+var COLOR_NAMES={c1:'Green',c2:'Teal',c3:'Gold',c4:'Rust',c5:'Plum',c6:'Blue',c7:'Olive',c8:'Rose',c9:'Brown',c10:'Slate'};
+function colorKeyOf(v){
+  v=String(v||'').trim().toLowerCase(); if(!v) return null;
+  if(COLORS.indexOf(v)>=0) return v;
+  for(var k in COLOR_NAMES){ if(COLOR_NAMES[k].toLowerCase()===v) return k; }
+  return null;
+}
+function colorKey(c){return c?colorKeyOf(c.color):null}
 function catVar(c){var k=colorKey(c);return k?'var(--'+k+')':'var(--c10)'}
 
 function sortedPlants(){
@@ -426,11 +640,9 @@ function renderHeader(){
 }
 
 function renderNotes(){
-  var n=[];
-  if(state.mode==='local') n.push('<p class="note">Synced storage isn\u2019t available here, so changes stay in this browser only.</p>');
-  if(state.mode==='remote'&&!state.ready&&state.slow) n.push('<p class="note">Still reaching your saved garden\u2026</p>');
-  if(state.err) n.push('<p class="note">Saved data can\u2019t be reached right now. New changes may not save.</p>');
+  var n=state.bad.map(function(t){return '<p class="note">'+esc(t)+'. Fix it in the sheet, or open the plant and enter the date again.</p>'});
   $('#notes').innerHTML=n.join('');
+  $('#linkbox').hidden=!!API;
 }
 
 function renderChart(){
@@ -544,7 +756,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet()
 
 /* category editor (shared) */
 function catEditorHtml(c,pre){
-  var color=c&&COLORS.indexOf(c.color)>=0?c.color:'c1', ic=c&&ICONS[c.icon]?c.icon:'leaf';
+  var color=(c&&colorKey(c))||'c1', ic=c&&ICONS[c.icon]?c.icon:'leaf';
   return '<div class="fld"><label for="'+pre+'-n">Category name</label><input id="'+pre+'-n" type="text" maxlength="30" autocomplete="off" placeholder="e.g. Greens" value="'+esc(c?c.name:'')+'"></div>'+
     '<div class="fld"><span class="lab">Color</span><div class="swatches" role="radiogroup" aria-label="Color">'+
     COLORS.map(function(k,i){return '<label class="sw" style="--cat:var(--'+k+')"><input type="radio" name="'+pre+'-color" value="'+k+'"'+(k===color?' checked':'')+' aria-label="Color '+(i+1)+'"><span></span></label>'}).join('')+
@@ -625,7 +837,7 @@ function renderCatChips(sh,sel){
         var id=await store.saveCat(null,{name:v.name,color:v.color,icon:v.icon,created:Date.now()});
         if(!state.cats.some(function(c){return c.id===id})) state.cats.push({id:id,name:v.name,color:v.color,icon:v.icon,created:Date.now()});
         renderCatChips(sh,id); renderChart();
-      }catch(e){$('#pc-err',f).textContent='Could not save the category. Try again.'}
+      }catch(e){$('#pc-err',f).textContent=e&&e.message==='dup'?'That category already exists.':'Could not save the category. Try again.'}
     });
   });
 }
@@ -714,12 +926,13 @@ function openCats(){
       var counts={}; state.plants.forEach(function(p){counts[p.cat]=(counts[p.cat]||0)+1});
       cm.innerHTML=(state.cats.length?state.cats.map(function(c){
         return '<button type="button" class="crow" data-id="'+esc(c.id)+'" style="--cat:'+catVar(c)+'"><span class="ic">'+icon(c.icon)+'</span><span class="cn">'+esc(c.name)+'</span><span class="cc">'+(counts[c.id]||0)+' plants</span></button>';
-      }).join(''):'<p class="hint" style="margin:0 0 12px">No categories yet.</p>')+'<div style="margin-top:14px"><button type="button" class="btn" id="cm-new">+ New category</button></div>';
+      }).join(''):'<p class="hint" style="margin:0 0 12px">No categories yet.</p>')+'<div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="cm-new">+ New category</button><button type="button" class="btn" id="cm-link">Change sheet link</button></div>';
       $$('.crow',cm).forEach(function(b){b.addEventListener('click',function(){paint(b.dataset.id)})});
-      $('#cm-new',cm).addEventListener('click',function(){paint('new')});
+      $('#cm-new',cm).addEventListener('click',function(){paint('__new__')});
+      $('#cm-link',cm).addEventListener('click',openLink);
       return;
     }
-    var c=editId==='new'?null:state.cats.find(function(x){return x.id===editId});
+    var c=editId==='__new__'?null:state.cats.find(function(x){return x.id===editId});
     cm.innerHTML='<div class="ced" style="margin-top:0">'+catEditorHtml(c,'ce')+'<p class="err" id="ce-err" role="alert"></p><div class="ced-act"><button type="button" class="btn pri" id="ce-save">Save</button><button type="button" class="btn" id="ce-cancel">Back</button><span class="sp"></span>'+(c?'<button type="button" class="btn danger" id="ce-del">Delete</button>':'')+'</div></div>';
     $('#ce-cancel',cm).addEventListener('click',function(){paint(null)});
     $('#ce-save',cm).addEventListener('click',async function(){
@@ -727,7 +940,7 @@ function openCats(){
       try{
         await store.saveCat(c?c.id:null,{name:v.name,color:v.color,icon:v.icon,created:c&&c.created?c.created:Date.now()});
         renderChart(); paint(null);
-      }catch(e){$('#ce-err',cm).textContent='Could not save. Try again.'}
+      }catch(e){$('#ce-err',cm).textContent=e&&e.message==='dup'?'That category already exists.':'Could not save. Try again.'}
     });
     var del=$('#ce-del',cm);
     if(del) del.addEventListener('click',async function(){
@@ -774,55 +987,22 @@ $('#chart').addEventListener('keydown',function(e){
 });
 
 /* ---------- boot ---------- */
-function startLocal(){
-  state.mode='local';
-  try{
-    var raw=JSON.parse(localStorage.getItem('garden-v1')||'null');
-    if(raw){state.plants=raw.plants||[];state.cats=raw.cats||[];if(raw.settings&&validMd(raw.settings.last)&&validMd(raw.settings.first))state.settings=raw.settings;}
-  }catch(e){}
-  if(!state.cats.length){
-    state.cats=[
-      {id:'k1',name:'Greens',color:'c1',icon:'leaf',created:1},
-      {id:'k2',name:'Roots',color:'c3',icon:'root',created:2},
-      {id:'k3',name:'Fruiting veg',color:'c4',icon:'tomato',created:3},
-      {id:'k4',name:'Herbs',color:'c2',icon:'herb',created:4},
-      {id:'k5',name:'Flowers',color:'c5',icon:'flower',created:5}
-    ];
-    persistLocal();
-  }
-  state.ready=true; renderAll();
-}
-function startRemote(db){
-  state.mode='remote'; store.db=db;
-  var got={p:false,c:false,s:false};
-  var check=function(k){got[k]=true; if(got.p&&got.c&&got.s) state.ready=true;};
-  var onErr=function(){state.err=true; renderAll();};
-  db.collection('plants').onSnapshot(function(s){
-    state.plants=s.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})});
-    state.err=false; check('p'); renderAll();
-  },onErr);
-  db.collection('cats').onSnapshot(function(s){
-    state.cats=s.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})}).sort(function(a,b){return (a.created||0)-(b.created||0)});
-    check('c'); renderAll();
-  },onErr);
-  db.doc('settings/main').onSnapshot(function(s){
-    if(s.exists){var d=s.data(); if(d&&validMd(d.last)&&validMd(d.first)) state.settings={last:d.last,first:d.first};}
-    check('s'); renderAll();
-  },onErr);
-  setTimeout(function(){if(!state.ready){state.slow=true;renderNotes();}},10000);
-}
-async function boot(){
-  renderAll();
-  var db=null;
-  try{ if(window.claude&&typeof window.claude.use==='function') db=await window.claude.use('db'); }catch(e){db=null;}
-  if(db) startRemote(db); else startLocal();
-}
-boot();
-var shown=new Date().toDateString();
-document.addEventListener('visibilitychange',function(){
-  if(!document.hidden&&new Date().toDateString()!==shown){shown=new Date().toDateString();renderAll();}
+$('#sync').addEventListener('click',function(){
+  var st=this.dataset.state;
+  if(st==='offline') refresh();
+  else if(st==='local'){var i=$('#link-in'); if(i){i.scrollIntoView({block:'center'}); i.focus();}}
 });
+$('#link-go').addEventListener('click',function(){
+  var u=$('#link-in').value.trim();
+  if(!validLink(u)){$('#link-err').textContent='That does not look like an Apps Script link. It should start with https://script.google.com/ and end with /exec.';return;}
+  $('#link-err').textContent=''; $('#link-in').value='';
+  saveLink(u);
+});
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){renderAll(); refresh()}});
+setSync(API?'':'local');
+renderAll();
+if(API) refresh();
 })();
 </script>
-
-</body></html>
+</body>
+</html>
